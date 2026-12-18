@@ -223,7 +223,7 @@ class LocalStreamingASR:
             except queue.Empty:
                 continue
 
-            rms = float(np.sqrt(np.mean(chunk ** 2)))
+            rms = float(np.sqrt(np.mean(chunk ** 2))) #mengkur keras lembut suara
             now = time.perf_counter()
 
             if now - last_level_time >= 0.10:

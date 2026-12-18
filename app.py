@@ -5,7 +5,9 @@ and an optional built-in offline mini-bot opponent.
 """
 
 import asyncio
+import csv
 import random
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
@@ -18,14 +20,46 @@ from asr_engine import LocalStreamingASR
 from chess_parser import resolve_move_on_board, legal_moves_prompt
 
 BASE_DIR = Path(__file__).resolve().parent
+LOG_DIR = BASE_DIR / "logs"
+LOG_DIR.mkdir(exist_ok=True)
+LOG_CSV = LOG_DIR / "asr_transcript_log.csv"
+
 app = FastAPI(title="Real-Time Voice Chess (Local ASR)")
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 asr_engine: Optional[LocalStreamingASR] = None
 board = chess.Board()
 move_history: List[str] = []
+speech_log: List[Dict[str, Any]] = []
 last_move_squares: List[str] = []
 game_mode = "analysis"  # "analysis" or "bot"
+
+
+def _record_speech_log(raw_text: str, resolved: Dict[str, Any], outcome: str, status_tag: str,
+                       latency_ms: float, rtf: float, confidence: float):
+    ts = datetime.now().strftime("%H:%M:%S")
+    parsed_val = resolved.get("command") if resolved.get("type") == "command" else (resolved.get("san") or "—")
+    entry = {
+        "time": ts,
+        "transcript": raw_text,
+        "parsed": parsed_val,
+        "outcome": outcome,
+        "status": status_tag,
+        "confidence": round(confidence, 3),
+        "latency_ms": latency_ms,
+        "rtf": rtf,
+    }
+    speech_log.insert(0, entry)
+    del speech_log[50:]
+
+    file_exists = LOG_CSV.exists()
+    with open(LOG_CSV, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(entry.keys()))
+        if not file_exists:
+            writer.writeheader()
+        writer.writerow(entry)
+
+    print(f"[ASR LOG {ts}] \"{raw_text}\" -> {outcome} ({latency_ms} ms, RTF {rtf}, conf {confidence:.2f})")
 
 
 @app.on_event("startup")
@@ -55,6 +89,7 @@ def _board_state() -> Dict[str, Any]:
         "turn": "white" if board.turn == chess.WHITE else "black",
         "game_status": status_msg,
         "history": move_history,
+        "speech_log": speech_log,
         "last_move": last_move_squares,
         "mode": game_mode,
         "model": asr_engine.model_size if asr_engine else "unloaded",
@@ -88,8 +123,10 @@ async def websocket_endpoint(ws: WebSocket):
         if payload["event"] == "final":
             resolved = resolve_move_on_board(payload["text"], board)
             payload["parsed"] = resolved
+            status_tag = "error"
 
             if resolved["type"] == "command":
+                status_tag = "ok"
                 cmd = resolved["command"]
                 if cmd == "UNDO":
                     if board.move_stack:
@@ -102,6 +139,8 @@ async def websocket_endpoint(ws: WebSocket):
                                 move_history.pop()
                         last_move_squares = []
                         payload["notice"] = "Undid last move via voice."
+                    else:
+                        payload["notice"] = "Command UNDO (no moves to undo)."
                 elif cmd == "RESET":
                     board.reset()
                     move_history.clear()
@@ -110,7 +149,6 @@ async def websocket_endpoint(ws: WebSocket):
                 elif cmd == "FLIP":
                     payload["flip"] = True
                     payload["notice"] = "Board flipped."
-                payload.update(_board_state())
 
             elif resolved["type"] == "move":
                 if resolved.get("legal"):
@@ -121,8 +159,10 @@ async def websocket_endpoint(ws: WebSocket):
                     last_move_squares = [chess.square_name(move.from_square), chess.square_name(move.to_square)]
 
                     if resolved.get("disambiguated"):
+                        status_tag = "recovered"
                         payload["notice"] = f"Played {san_str} (Auto-recovered: {resolved.get('recovery_reason')})"
                     else:
+                        status_tag = "ok"
                         payload["notice"] = f"Played {san_str}"
 
                     # If playing vs Local Bot and it's Black's turn, make a bot reply
@@ -139,8 +179,8 @@ async def websocket_endpoint(ws: WebSocket):
                             payload["notice"] += f" | Bot replied: {bot_san}"
                             payload["bot_move"] = bot_san
 
-                    payload.update(_board_state())
                 elif resolved.get("ambiguous"):
+                    status_tag = "recovered"
                     payload["notice"] = (f"Ambiguous (heard: '{payload['text']}'). Did you mean "
                                          + " or ".join(resolved["ambiguous"]) + "? Say the starting file, e.g. 'knight b d two'.")
                 elif resolved.get("suggestions"):
@@ -150,6 +190,17 @@ async def websocket_endpoint(ws: WebSocket):
                     payload["notice"] = f"Illegal move: '{resolved.get('san')}' (heard: '{payload['text']}')"
             else:
                 payload["notice"] = f"No chess move detected in: '{payload['text']}'"
+
+            _record_speech_log(
+                raw_text=payload["text"],
+                resolved=resolved,
+                outcome=payload.get("notice", ""),
+                status_tag=status_tag,
+                latency_ms=payload.get("latency_ms", 0.0),
+                rtf=payload.get("rtf", 0.0),
+                confidence=payload.get("confidence", 0.0),
+            )
+            payload.update(_board_state())
 
         asyncio.run_coroutine_threadsafe(ws.send_json(payload), loop)
 
@@ -174,6 +225,9 @@ async def websocket_endpoint(ws: WebSocket):
                 move_history.clear()
                 last_move_squares = []
                 await ws.send_json({"event": "sync", "notice": "Board reset.", **_board_state()})
+            elif action == "clear_log":
+                speech_log.clear()
+                await ws.send_json({"event": "sync", "notice": "ASR log cleared.", **_board_state()})
             elif action == "set_mode":
                 game_mode = msg.get("mode", "analysis")
                 board.reset()

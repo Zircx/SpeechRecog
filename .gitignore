@@ -9,6 +9,7 @@ models/
 *.onnx
 *.bin
 exports/
+logs/
 
 # OS / IDE files
 .DS_Store

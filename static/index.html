@@ -85,12 +85,20 @@
     }
     .hint { font-size: 0.82rem; color: var(--muted); margin-top: 12px; line-height: 1.5; }
     code { background: #0f172a; padding: 2px 6px; border-radius: 5px; color: var(--accent); }
+    .log-wrap { max-height: 230px; overflow-y: auto; margin-top: 10px; }
+    table.log-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    .log-table th, .log-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    .log-table th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; position: sticky; top: 0; background: var(--card); }
+    .pill { padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .pill.ok { background: rgba(34,197,94,0.18); color: var(--green); }
+    .pill.recovered { background: rgba(245,158,11,0.18); color: var(--amber); }
+    .pill.error { background: rgba(239,68,68,0.18); color: var(--red); }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>Real-Time Voice Chess (100% Local ASR)</h1>
+      <h1>Real-Time Voice Chess</h1>
       <span class="badge" id="modelBadge">Local ASR: Loading...</span>
     </header>
 
@@ -147,6 +155,31 @@
           Say: <code>e four</code> · <code>knight to f three</code> · <code>bishop takes c four</code> ·
           <code>castle kingside</code> · <code>undo move</code> · <code>reset board</code>
         </div>
+      </div>
+    </div>
+
+    <!-- Bottom: ASR Utterance & Model Output Log -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="font-weight:700; font-size:0.95rem;">ASR Utterance Log <span style="color:var(--muted); font-weight:400; font-size:0.8rem;">(auto-saved to logs/asr_transcript_log.csv)</span></div>
+        <button class="btn-sec" id="btnClearLog" style="padding:6px 12px; font-size:0.8rem;">Clear Log</button>
+      </div>
+      <div class="log-wrap">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Whisper Transcript</th>
+              <th>Parsed</th>
+              <th>Result</th>
+              <th>Conf</th>
+              <th>Latency (RTF)</th>
+            </tr>
+          </thead>
+          <tbody id="asrLogBody">
+            <tr><td colspan="6" style="color:var(--muted); text-align:center;">No utterances recorded yet.</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -264,11 +297,35 @@
       historyList.textContent = out.join("   ");
     }
 
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderSpeechLog(entries) {
+      const body = document.getElementById("asrLogBody");
+      if (!entries || entries.length === 0) {
+        body.innerHTML = '<tr><td colspan="6" style="color:var(--muted); text-align:center;">No utterances recorded yet.</td></tr>';
+        return;
+      }
+      body.innerHTML = entries.map(row => {
+        const confPct = row.confidence ? `${Math.round(row.confidence * 100)}%` : "—";
+        return `<tr>
+          <td style="color:var(--muted); white-space:nowrap;">${esc(row.time)}</td>
+          <td><strong>"${esc(row.transcript)}"</strong></td>
+          <td><code>${esc(row.parsed)}</code></td>
+          <td><span class="pill ${esc(row.status)}">${esc(row.outcome)}</span></td>
+          <td>${confPct}</td>
+          <td style="white-space:nowrap;">${row.latency_ms} ms (${row.rtf})</td>
+        </tr>`;
+      }).join("");
+    }
+
     function applyState(msg) {
       if (msg.fen) currentFen = msg.fen;
       if (msg.last_move) lastMove = msg.last_move;
       if (msg.game_status) gameStatus.textContent = msg.game_status;
       if (msg.history) renderHistory(msg.history);
+      if (msg.speech_log) renderSpeechLog(msg.speech_log);
       if (msg.model) modelBadge.textContent = `Local ASR: faster-whisper (${msg.model})`;
       if (msg.flip) flipped = !flipped;
       renderBoard();
@@ -308,6 +365,7 @@
     btnStop.onclick = () => ws.send(JSON.stringify({ action: "stop" }));
     document.getElementById("btnUndo").onclick = () => ws.send(JSON.stringify({ action: "undo" }));
     document.getElementById("btnReset").onclick = () => ws.send(JSON.stringify({ action: "reset" }));
+    document.getElementById("btnClearLog").onclick = () => ws.send(JSON.stringify({ action: "clear_log" }));
     document.getElementById("btnFlip").onclick = () => { flipped = !flipped; renderBoard(); };
     const btnVoice = document.getElementById("btnVoice");
     btnVoice.onclick = () => {
