@@ -1,0 +1,26 @@
+filename,category,reference,hypothesis,expected_san,predicted_san,san_exact_match,wer,wer_raw,substitutions,deletions,insertions,latency_ms,rtf
+sample_01.wav,pawn_moves,e four,e four,e4,e4,True,0.0,1.0,0,0,0,1162.6,0.71
+sample_02.wav,pawn_moves,d five,e five,d5,e5,False,0.5,1.0,1,0,0,1090.3,0.711
+sample_03.wav,pawn_moves,c four,c four,c4,c4,True,0.0,1.0,0,0,0,1077.2,0.6
+sample_04.wav,pawn_moves,g six,g two,g6,g2,False,0.5,1.0,1,0,0,844.5,0.464
+sample_05.wav,pawn_moves,a three,e three,a3,e3,False,0.5,1.0,1,0,0,973.0,0.52
+sample_06.wav,piece_moves,knight to f three,knight to f three,Nf3,Nf3,True,0.0,0.5,0,0,0,1273.2,0.576
+sample_07.wav,piece_moves,knight c six,knight to c six,Nc6,Nc6,True,0.3333,0.6667,0,0,1,1082.1,0.473
+sample_08.wav,piece_moves,bishop to c four,p2c4,Bc4,,False,1.0,1.0,1,3,0,1046.5,0.433
+sample_09.wav,piece_moves,queen to d two,queen 22,Qd2,,False,0.75,0.75,1,2,0,1053.4,0.494
+sample_10.wav,piece_moves,rook to e one,row to e one,Re1,e1,False,0.25,0.75,1,0,0,1084.8,0.535
+sample_11.wav,captures,bishop takes c four,bishop takes c four,Bxc4,Bxc4,True,0.0,0.5,0,0,0,1118.3,0.443
+sample_12.wav,captures,e takes d five,it takes d five,exd5,xd5,False,0.25,0.75,1,0,0,1076.9,0.455
+sample_13.wav,captures,knight takes f seven,knight takes f seven,Nxf7,Nxf7,True,0.0,0.5,0,0,0,951.9,0.303
+sample_14.wav,captures,queen takes d eight,wind takes d eight,Qxd8,xd8,False,0.25,0.75,1,0,0,859.3,0.334
+sample_15.wav,captures,rook takes e one,rook takes e one,Rxe1,Rxe1,True,0.0,0.5,0,0,0,939.0,0.446
+sample_16.wav,e_set_confusable,b four,b four,b4,b4,True,0.0,1.0,0,0,0,876.4,0.562
+sample_17.wav,e_set_confusable,c three,c three,c3,c3,True,0.0,1.0,0,0,0,895.3,0.584
+sample_18.wav,e_set_confusable,d four,d four,d4,d4,True,0.0,1.0,0,0,0,797.8,0.538
+sample_19.wav,e_set_confusable,e five,e five,e5,e5,True,0.0,1.0,0,0,0,889.0,0.58
+sample_20.wav,e_set_confusable,g three,g three,g3,g3,True,0.0,1.0,0,0,0,791.3,0.499
+sample_21.wav,special_commands,castle kingside,castle kingside,O-O,O-O,True,0.0,0.0,0,0,0,866.4,0.383
+sample_22.wav,special_commands,castle queenside,guess how queenside,O-O-O,,False,1.0,1.0,1,0,1,1073.1,0.598
+sample_23.wav,special_commands,e eight promote to queen,e eight promo to queen,e8=Q,e8=Q,True,0.2,0.6,1,0,0,1140.2,0.452
+sample_24.wav,special_commands,undo move,undo move,CMD_UNDO,CMD_UNDO,True,0.0,0.0,0,0,0,1082.1,0.595
+sample_25.wav,special_commands,reset board,preset board,CMD_RESET,,False,0.5,0.5,1,0,0,841.6,0.305
