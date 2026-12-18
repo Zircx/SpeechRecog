@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Real-Time Voice Chess (Local ASR)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --sq-light: #ebecd0;
+      --sq-dark: #739552;
+      --sq-hl: rgba(246, 246, 105, 0.72);
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1080px; margin: 0 auto; display: grid; gap: 18px; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    h1 { margin: 0; font-size: 1.45rem; }
+    .badge { background: #1e3a5f; color: var(--accent); padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; }
+    .main-grid { display: grid; grid-template-columns: 480px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .board {
+      width: 100%; max-width: 448px; aspect-ratio: 1 / 1; margin: 0 auto;
+      display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+      border: 3px solid #475569; border-radius: 6px; overflow: hidden; user-select: none;
+    }
+    .sq {
+      position: relative; display: flex; align-items: center; justify-content: center;
+      font-size: 2.35rem; line-height: 1;
+    }
+    .sq.light { background: var(--sq-light); }
+    .sq.dark { background: var(--sq-dark); }
+    .sq.highlight::after {
+      content: ""; position: absolute; inset: 0; background: var(--sq-hl); pointer-events: none;
+    }
+    .piece { position: relative; z-index: 2; }
+    .piece.w { color: #ffffff; text-shadow: 0 1px 3px rgba(0,0,0,0.85), 0 0 1px #000; }
+    .piece.b { color: #111827; text-shadow: 0 1px 1px rgba(255,255,255,0.35); }
+    .coord-file {
+      position: absolute; bottom: 2px; right: 4px; font-size: 0.68rem; font-weight: 700; z-index: 3;
+      color: rgba(15, 23, 42, 0.65);
+    }
+    .coord-rank {
+      position: absolute; top: 2px; left: 4px; font-size: 0.68rem; font-weight: 700; z-index: 3;
+      color: rgba(15, 23, 42, 0.65);
+    }
+    .game-status { text-align: center; margin-top: 10px; font-weight: 600; color: var(--accent); }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, select {
+      border: none; border-radius: 9px; padding: 9px 14px; font-weight: 600;
+      cursor: pointer; font-size: 0.88rem;
+    }
+    .btn-start { background: var(--green); color: #052e16; }
+    .btn-stop { background: var(--red); color: #fff; }
+    .btn-sec, select { background: #334155; color: var(--text); }
+    .status-row { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; font-size: 0.88rem; color: var(--muted); align-items: center; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+    .dot.listening { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.speaking { background: var(--red); box-shadow: 0 0 10px var(--red); }
+    .meter-wrap { width: 110px; height: 8px; background: #0f172a; border-radius: 6px; overflow: hidden; display: inline-block; vertical-align: middle; }
+    .meter-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.08s; }
+    .transcript-box {
+      background: #0b1220; border: 1px dashed var(--border); border-radius: 10px;
+      padding: 14px; min-height: 70px; margin-top: 12px;
+    }
+    .partial { color: var(--amber); font-size: 1.12rem; font-style: italic; }
+    .final { color: var(--text); font-size: 1.12rem; font-weight: 600; }
+    .notice { color: var(--accent); font-size: 0.88rem; margin-top: 8px; min-height: 20px; }
+    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .metric-box { background: #0b1220; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .metric-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; }
+    .metric-val { font-size: 1.2rem; font-weight: 700; color: var(--accent); margin-top: 2px; }
+    .history-box {
+      background: #0b1220; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; margin-top: 14px; max-height: 170px; overflow-y: auto; font-family: monospace; font-size: 0.92rem;
+    }
+    .hint { font-size: 0.82rem; color: var(--muted); margin-top: 12px; line-height: 1.5; }
+    code { background: #0f172a; padding: 2px 6px; border-radius: 5px; color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Real-Time Voice Chess (100% Local ASR)</h1>
+      <span class="badge" id="modelBadge">Local ASR: Loading...</span>
+    </header>
+
+    <div class="main-grid">
+      <!-- Left: Offline Chessboard -->
+      <div class="card">
+        <div class="board" id="board"></div>
+        <div class="game-status" id="gameStatus">White to move</div>
+      </div>
+
+      <!-- Right: Voice Controls, Live Transcript & Telemetry -->
+      <div class="card">
+        <div class="controls">
+          <button class="btn-start" id="btnStart">Start Listening</button>
+          <button class="btn-stop" id="btnStop" disabled>Stop</button>
+          <button class="btn-sec" id="btnUndo">Undo</button>
+          <button class="btn-sec" id="btnFlip">Flip Board</button>
+          <button class="btn-sec" id="btnReset">Reset</button>
+          <select id="modeSelect">
+            <option value="analysis">Mode: Free Analysis</option>
+            <option value="bot">Mode: Vs Local Bot</option>
+          </select>
+          <button class="btn-sec" id="btnVoice">Bot Voice: ON</button>
+        </div>
+
+        <div class="status-row">
+          <div><span class="dot" id="statusDot"></span>Status: <strong id="statusText">Stopped</strong></div>
+          <div>Mic: <span class="meter-wrap"><span class="meter-bar" id="levelBar"></span></span></div>
+        </div>
+
+        <div class="transcript-box">
+          <div style="font-size:0.75rem; color:var(--muted); margin-bottom:5px;">LIVE TRANSCRIPTION (PARTIAL → UPDATED)</div>
+          <div id="liveText" class="partial">Click "Start Listening" and speak a chess move...</div>
+        </div>
+        <div class="notice" id="noticeBox"></div>
+
+        <div class="metrics">
+          <div class="metric-box">
+            <div class="metric-label">Last Latency</div>
+            <div class="metric-val" id="latencyVal">— ms</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Real-Time Factor (RTF)</div>
+            <div class="metric-val" id="rtfVal">—</div>
+          </div>
+        </div>
+
+        <div class="history-box">
+          <div style="font-size:0.75rem; color:var(--muted); margin-bottom:6px; font-family:sans-serif;">MOVE HISTORY (SAN)</div>
+          <div id="historyList" style="color:var(--muted);">No moves yet.</div>
+        </div>
+
+        <div class="hint">
+          Say: <code>e four</code> · <code>knight to f three</code> · <code>bishop takes c four</code> ·
+          <code>castle kingside</code> · <code>undo move</code> · <code>reset board</code>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const UNICODE = {
+      K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙",
+      k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"
+    };
+    const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
+
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    const boardEl = document.getElementById("board");
+    const gameStatus = document.getElementById("gameStatus");
+    const btnStart = document.getElementById("btnStart");
+    const btnStop = document.getElementById("btnStop");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const levelBar = document.getElementById("levelBar");
+    const liveText = document.getElementById("liveText");
+    const noticeBox = document.getElementById("noticeBox");
+    const latencyVal = document.getElementById("latencyVal");
+    const rtfVal = document.getElementById("rtfVal");
+    const historyList = document.getElementById("historyList");
+    const modelBadge = document.getElementById("modelBadge");
+    const modeSelect = document.getElementById("modeSelect");
+
+    let currentFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    let lastMove = [];
+    let flipped = false;
+    let botVoiceOn = true;
+
+    function speakBotMove(san) {
+      if (!botVoiceOn || !("speechSynthesis" in window) || !san) return;
+      const names = { N: "Knight ", B: "Bishop ", R: "Rook ", Q: "Queen ", K: "King " };
+      let s = san.replace("#", ", checkmate").replace("+", ", check");
+      if (s.startsWith("O-O-O")) s = s.replace("O-O-O", "Castles queenside");
+      else if (s.startsWith("O-O")) s = s.replace("O-O", "Castles kingside");
+      else {
+        if (names[s[0]]) s = names[s[0]] + s.slice(1);
+        s = s.replace("x", " takes ").replace(/([a-h])([1-8])/g, "$1 $2");
+      }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance("Black plays " + s);
+      u.lang = "en-US";
+      window.speechSynthesis.speak(u);
+    }
+
+    function parseFenBoard(fen) {
+      const rows = fen.split(" ")[0].split("/");
+      const grid = [];
+      for (const r of rows) {
+        const rowArr = [];
+        for (const ch of r) {
+          if (ch >= "1" && ch <= "8") {
+            for (let k = 0; k < Number(ch); k++) rowArr.push(null);
+          } else {
+            rowArr.push(ch);
+          }
+        }
+        grid.push(rowArr);
+      }
+      return grid;
+    }
+
+    function renderBoard() {
+      const grid = parseFenBoard(currentFen);
+      boardEl.innerHTML = "";
+      for (let rIdx = 0; rIdx < 8; rIdx++) {
+        for (let fIdx = 0; fIdx < 8; fIdx++) {
+          const r = flipped ? 7 - rIdx : rIdx;
+          const f = flipped ? 7 - fIdx : fIdx;
+          const sqName = FILES[f] + (8 - r);
+          const isLight = (r + f) % 2 === 0;
+          const piece = grid[r][f];
+
+          const sq = document.createElement("div");
+          sq.className = `sq ${isLight ? "light" : "dark"}${lastMove.includes(sqName) ? " highlight" : ""}`;
+
+          if (fIdx === 0) {
+            const rk = document.createElement("span");
+            rk.className = "coord-rank";
+            rk.textContent = 8 - r;
+            sq.appendChild(rk);
+          }
+          if (rIdx === 7) {
+            const fl = document.createElement("span");
+            fl.className = "coord-file";
+            fl.textContent = FILES[f];
+            sq.appendChild(fl);
+          }
+          if (piece) {
+            const p = document.createElement("span");
+            p.className = `piece ${piece === piece.toUpperCase() ? "w" : "b"}`;
+            p.textContent = UNICODE[piece];
+            sq.appendChild(p);
+          }
+          boardEl.appendChild(sq);
+        }
+      }
+    }
+
+    function renderHistory(moves) {
+      if (!moves || moves.length === 0) {
+        historyList.innerHTML = '<span style="color:var(--muted);">No moves yet.</span>';
+        return;
+      }
+      let out = [];
+      for (let i = 0; i < moves.length; i += 2) {
+        const num = Math.floor(i / 2) + 1;
+        const w = moves[i] || "";
+        const b = moves[i + 1] || "";
+        out.push(`${num}. ${w} ${b}`);
+      }
+      historyList.textContent = out.join("   ");
+    }
+
+    function applyState(msg) {
+      if (msg.fen) currentFen = msg.fen;
+      if (msg.last_move) lastMove = msg.last_move;
+      if (msg.game_status) gameStatus.textContent = msg.game_status;
+      if (msg.history) renderHistory(msg.history);
+      if (msg.model) modelBadge.textContent = `Local ASR: faster-whisper (${msg.model})`;
+      if (msg.flip) flipped = !flipped;
+      renderBoard();
+    }
+
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.event === "status") {
+        statusText.textContent = msg.status.charAt(0).toUpperCase() + msg.status.slice(1);
+        statusDot.className = "dot " + msg.status;
+        const active = msg.status === "listening" || msg.status === "speaking";
+        btnStart.disabled = active;
+        btnStop.disabled = !active;
+      } else if (msg.event === "level") {
+        levelBar.style.width = `${Math.round(msg.rms * 100)}%`;
+      } else if (msg.event === "partial") {
+        liveText.className = "partial";
+        liveText.textContent = `"${msg.text}..."`;
+        latencyVal.textContent = `${msg.latency_ms} ms`;
+        rtfVal.textContent = msg.rtf;
+      } else if (msg.event === "final") {
+        liveText.className = "final";
+        liveText.textContent = `"${msg.text}"`;
+        latencyVal.textContent = `${msg.latency_ms} ms`;
+        rtfVal.textContent = msg.rtf;
+        applyState(msg);
+        if (msg.notice) noticeBox.textContent = msg.notice;
+        if (msg.bot_move) speakBotMove(msg.bot_move);
+      } else if (msg.event === "sync") {
+        applyState(msg);
+        if (msg.notice) noticeBox.textContent = msg.notice;
+        if (msg.bot_move) speakBotMove(msg.bot_move);
+      }
+    };
+
+    btnStart.onclick = () => ws.send(JSON.stringify({ action: "start" }));
+    btnStop.onclick = () => ws.send(JSON.stringify({ action: "stop" }));
+    document.getElementById("btnUndo").onclick = () => ws.send(JSON.stringify({ action: "undo" }));
+    document.getElementById("btnReset").onclick = () => ws.send(JSON.stringify({ action: "reset" }));
+    document.getElementById("btnFlip").onclick = () => { flipped = !flipped; renderBoard(); };
+    const btnVoice = document.getElementById("btnVoice");
+    btnVoice.onclick = () => {
+      botVoiceOn = !botVoiceOn;
+      btnVoice.textContent = `Bot Voice: ${botVoiceOn ? "ON" : "OFF"}`;
+      if (!botVoiceOn && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    };
+    modeSelect.onchange = () => ws.send(JSON.stringify({ action: "set_mode", mode: modeSelect.value }));
+
+    renderBoard();
+  </script>
+</body>
+</html>

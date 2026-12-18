@@ -1,0 +1,26 @@
+filename,category,reference_text,expected_san
+sample_01.wav,pawn_moves,e four,e4
+sample_02.wav,pawn_moves,d five,d5
+sample_03.wav,pawn_moves,c four,c4
+sample_04.wav,pawn_moves,g six,g6
+sample_05.wav,pawn_moves,a three,a3
+sample_06.wav,piece_moves,knight to f three,Nf3
+sample_07.wav,piece_moves,knight c six,Nc6
+sample_08.wav,piece_moves,bishop to c four,Bc4
+sample_09.wav,piece_moves,queen to d two,Qd2
+sample_10.wav,piece_moves,rook to e one,Re1
+sample_11.wav,captures,bishop takes c four,Bxc4
+sample_12.wav,captures,e takes d five,exd5
+sample_13.wav,captures,knight takes f seven,Nxf7
+sample_14.wav,captures,queen takes d eight,Qxd8
+sample_15.wav,captures,rook takes e one,Rxe1
+sample_16.wav,e_set_confusable,b four,b4
+sample_17.wav,e_set_confusable,c three,c3
+sample_18.wav,e_set_confusable,d four,d4
+sample_19.wav,e_set_confusable,e five,e5
+sample_20.wav,e_set_confusable,g three,g3
+sample_21.wav,special_commands,castle kingside,O-O
+sample_22.wav,special_commands,castle queenside,O-O-O
+sample_23.wav,special_commands,e eight promote to queen,e8=Q
+sample_24.wav,special_commands,undo move,CMD_UNDO
+sample_25.wav,special_commands,reset board,CMD_RESET
